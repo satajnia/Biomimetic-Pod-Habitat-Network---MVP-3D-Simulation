@@ -1,0 +1,1190 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Biomimetic Pod Habitat Network — MVP 3D Simulation</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #040812; }
+    #canvas-container { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1; touch-action: none; }
+    canvas { display: block; width: 100%; height: 100%; }
+    .font-mono-tech { font-family: 'JetBrains Mono', monospace; }
+    .glass-panel {
+      background: rgba(9, 15, 28, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .pod-label {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      white-space: nowrap;
+      z-index: 8;
+    }
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 4px; }
+  </style>
+</head>
+<body class="text-slate-100 select-none">
+
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- Smart Non-Overlapping 3D Floating Labels -->
+  <div id="labels-layer" class="fixed inset-0 pointer-events-none overflow-hidden z-10"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
+    <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-2.5 shadow-xl pointer-events-auto max-w-[70%] sm:max-w-none">
+      <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+      <div class="truncate">
+        <h1 class="text-xs sm:text-sm font-bold tracking-tight text-white truncate">Biomimetic Pod Habitat Network</h1>
+        <p class="text-[10px] text-slate-400 hidden sm:block">MVP v3.0 · 12 Stepped Levels (3 Parking + 9 Residential) · 2m Radial Corridors · Mobile PV Sunflower</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button id="btn-walk-top" class="glass-panel hover:bg-emerald-500/25 active:scale-95 transition rounded-2xl px-3.5 py-2 text-xs font-semibold text-emerald-300 border border-emerald-500/35 flex items-center gap-1.5 shadow-lg cursor-pointer">
+        <span>🚶</span><span>Walk Mode</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- First-Person Walk Mode HUD -->
+  <div id="walk-hud" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-20 glass-panel rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-center gap-2.5 shadow-2xl border border-emerald-500/30 w-[92%] max-w-md">
+    <span id="walk-level-tag" class="text-xs text-emerald-300 font-semibold">Level 1 · Parking 4m Garden (+3.2m)</span>
+    <div class="flex items-center gap-1.5">
+      <button id="walk-down" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-semibold cursor-pointer">▼ Level Down</button>
+      <button id="walk-up" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-semibold cursor-pointer">▲ Level Up</button>
+      <button id="walk-exit" class="px-2.5 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 active:scale-95 text-xs font-semibold text-white cursor-pointer">Exit Walk</button>
+    </div>
+  </div>
+
+  <!-- Bottom Navigation Bar (Responsive Mobile & Desktop) -->
+  <nav class="fixed bottom-3 left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-20 glass-panel rounded-2xl p-1.5 flex items-center justify-between sm:justify-center gap-1 sm:gap-1.5 shadow-2xl">
+    <button data-biome="all" class="biome-btn px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold bg-sky-500 text-slate-950 transition cursor-pointer">All Biomes</button>
+    <button data-biome="rock" class="biome-btn px-2 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-medium text-slate-200 hover:bg-slate-800/80 transition cursor-pointer">1. Rock</button>
+    <button data-biome="sand" class="biome-btn px-2 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-medium text-slate-200 hover:bg-slate-800/80 transition cursor-pointer">2. Sand</button>
+    <button data-biome="lake" class="biome-btn px-2 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-medium text-slate-200 hover:bg-slate-800/80 transition cursor-pointer">3. Lake</button>
+    <button data-biome="sea" class="biome-btn px-2 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-medium text-slate-200 hover:bg-slate-800/80 transition cursor-pointer">4. Sea</button>
+    <div class="w-px h-5 bg-slate-700 mx-0.5 hidden sm:block"></div>
+    <button id="btn-metrics" class="px-2.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-semibold bg-teal-600/90 hover:bg-teal-500 text-white flex items-center gap-1 transition cursor-pointer shrink-0">
+      <span>📊</span><span>Metrics</span>
+    </button>
+    <button id="btn-controls" class="px-2.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-semibold bg-indigo-600/90 hover:bg-indigo-500 text-white flex items-center gap-1 transition cursor-pointer shrink-0">
+      <span>⚙️</span><span>Controls</span>
+    </button>
+  </nav>
+
+  <!-- Engineering Metrics Modal -->
+  <section id="metrics-modal" class="hidden fixed inset-x-3 top-16 bottom-20 sm:inset-auto sm:top-16 sm:right-4 sm:w-[420px] sm:max-h-[78vh] overflow-y-auto glass-panel rounded-2xl p-4 z-30 shadow-2xl border border-teal-500/35">
+    <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-700/70">
+      <div>
+        <h2 class="text-xs font-bold uppercase tracking-wider text-teal-300">📊 MVP Engineering &amp; Capacity Metrics</h2>
+        <p class="text-[10px] text-slate-400">Minimum Viable Pod · 1:1 Metric Specification</p>
+      </div>
+      <button id="btn-close-metrics" class="w-7 h-7 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 cursor-pointer">✕</button>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2 text-[11px]">
+      <div class="bg-slate-900/90 rounded-xl p-2.5 border border-slate-800">
+        <span class="text-slate-400 block">Structure &amp; Footprint</span>
+        <strong class="text-sm text-white font-mono-tech">12 Levels · Ø 105 m</strong>
+        <span class="text-[10px] text-teal-400 block">3 Parking + 9 Residential</span>
+      </div>
+      <div class="bg-slate-900/90 rounded-xl p-2.5 border border-slate-800">
+        <span class="text-slate-400 block">Residential Units (60 m²)</span>
+        <strong class="text-sm text-white font-mono-tech">195 / Pod (780 Net)</strong>
+        <span class="text-[10px] text-emerald-400 block">Separated by 2.0m Green Aisles</span>
+      </div>
+      <div class="bg-slate-900/90 rounded-xl p-2.5 border border-slate-800 col-span-2">
+        <div class="flex justify-between items-center">
+          <span class="text-slate-400">Parking Capacity &amp; Ratio:</span>
+          <span class="text-amber-300 font-bold font-mono-tech">517 Spaces/Pod (2.65 Ratio)</span>
+        </div>
+        <p class="text-[10px] text-slate-300 mt-1">
+          • <strong>390 private resident spaces</strong> (2.0 spaces/unit across Levels 0, 1 &amp; 2)<br/>
+          • <strong>127 surplus spaces/Pod</strong> (508 across 4-Pod network) for visitors, staff &amp; fleet
+        </p>
+      </div>
+      <div class="bg-slate-900/90 rounded-xl p-2.5 border border-slate-800">
+        <span class="text-slate-400 block">Indoor Green &amp; Promenade</span>
+        <strong class="text-sm text-emerald-300 font-mono-tech">&gt; 16,400 m² / Pod</strong>
+        <span class="text-[10px] text-slate-400 block">4m Garden Belts + 8m Ramp</span>
+      </div>
+      <div class="bg-slate-900/90 rounded-xl p-2.5 border border-slate-800">
+        <span class="text-slate-400 block">Mobile PV Sunflower Yield</span>
+        <strong class="text-sm text-amber-300 font-mono-tech">+520,000 kWh/yr</strong>
+        <span class="text-[10px] text-slate-400 block">Net Surplus (HVAC incl.)</span>
+      </div>
+      <div class="bg-slate-900/90 rounded-xl p-2.5 border border-slate-800 col-span-2 space-y-1 text-[10px] text-slate-300">
+        <div class="font-semibold text-sky-300 uppercase tracking-wider">Extreme Regulatory Compliance Stack:</div>
+        <div>🔥 <strong>Fire Safety:</strong> Euroclass A1 non-combustible films + High-pressure Water Mist + SHEVS smoke exhaust (&lt;4 min evacuation)</div>
+        <div>🌋 <strong>Seismic &amp; Climate:</strong> Men-Shin base isolation (&gt;8.5 Mw) + 5-layer pressurized ETFE (-30 °C snow shedding)</div>
+        <div>⚡ <strong>Lightning &amp; Telecoms:</strong> IEC 62305 Level I Faraday dome (200 kA) + FTTR / Li-Fi / RFoG + Air-Gapped Edge AI</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Controls Drawer -->
+  <aside id="controls-drawer" class="hidden fixed bottom-20 left-3 right-3 sm:left-auto sm:right-4 sm:w-80 max-h-[68vh] overflow-y-auto glass-panel rounded-2xl p-4 z-30 shadow-2xl border border-indigo-500/35">
+    <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-700/70">
+      <h2 class="text-xs font-bold uppercase tracking-wider text-sky-300">Bioclimatic &amp; AI Controls</h2>
+      <button id="btn-close-controls" class="w-7 h-7 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 cursor-pointer">✕</button>
+    </div>
+
+    <div class="space-y-4 text-xs">
+      <!-- Lighting Atmosphere Mode -->
+      <div>
+        <label class="block text-slate-300 font-semibold mb-1.5">Lighting &amp; Optical Atmosphere</label>
+        <div class="grid grid-cols-1 gap-1.5">
+          <button data-light="daylight" class="light-btn py-2 px-3 rounded-xl bg-slate-800/90 text-slate-200 hover:bg-slate-700 text-left font-medium cursor-pointer">☀️ Daylight (Zenithal Clear Sky)</button>
+          <button data-light="overcast" class="light-btn py-2 px-3 rounded-xl bg-slate-800/90 text-slate-200 hover:bg-slate-700 text-left font-medium cursor-pointer">☁️ Overcast (AI Optics Boost)</button>
+          <button data-light="night" class="light-btn py-2 px-3 rounded-xl bg-indigo-600 text-white text-left font-semibold cursor-pointer">🌙 Night LED + ICAO Beacons</button>
+        </div>
+      </div>
+
+      <!-- Mobile PV Sunflower & Solar Time Slider -->
+      <div class="bg-slate-900/90 rounded-xl p-3 border border-amber-500/30 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-amber-300 font-semibold">🌻 Mobile PV Sunflower</span>
+          <input id="toggle-pv" type="checkbox" checked class="w-4 h-4 accent-amber-400 rounded cursor-pointer" />
+        </div>
+        <div>
+          <div class="flex justify-between items-center mb-1">
+            <label for="slider-solar" class="text-slate-300">Solar Time (06:00–18:00)</label>
+            <span id="solar-time-val" class="font-mono-tech text-amber-300 font-bold">13:00 (AI Track)</span>
+          </div>
+          <input id="slider-solar" type="range" min="6" max="18" step="0.25" value="13" class="w-full accent-amber-400 cursor-pointer" />
+        </div>
+        <label class="flex items-center justify-between cursor-pointer text-[11px] text-slate-400">
+          <span>Auto AI Sun Tracking</span>
+          <input id="toggle-auto-sun" type="checkbox" checked class="w-3.5 h-3.5 accent-amber-400 rounded cursor-pointer" />
+        </label>
+      </div>
+
+      <!-- Modular Sliding Partitions Animation -->
+      <div class="bg-slate-900/90 rounded-xl p-3 border border-slate-800 space-y-2">
+        <div class="flex justify-between items-center">
+          <label for="slider-walls" class="text-slate-300 font-semibold">Modular Partitions (1.5m Step)</label>
+          <span id="walls-val" class="font-mono-tech text-sky-400 font-bold">50%</span>
+        </div>
+        <input id="slider-walls" type="range" min="0" max="100" value="50" class="w-full accent-sky-400 cursor-pointer" />
+        <button id="btn-animate-walls" class="w-full py-1.5 px-3 rounded-xl bg-sky-600/80 hover:bg-sky-500 text-white font-semibold transition cursor-pointer">
+          ▶ Animate Modular Walls
+        </button>
+      </div>
+
+      <!-- Floating Labels Toggle -->
+      <label class="flex items-center justify-between cursor-pointer pt-1 border-t border-slate-800">
+        <span class="text-slate-200 font-medium">Floating 3D Biome Labels</span>
+        <input id="toggle-labels" type="checkbox" checked class="w-4 h-4 accent-sky-400 rounded cursor-pointer" />
+      </label>
+    </div>
+  </aside>
+
+  <script>
+    window.onload = function () {
+      // =========================================================================
+      // 1. RENDERER, SCENE, CAMERA & ORBIT CONTROLS
+      // =========================================================================
+      const container = document.getElementById('canvas-container');
+      const isMobile = window.innerWidth < 768;
+
+      const renderer = new THREE.WebGLRenderer({
+        antialias: !isMobile,
+        powerPreference: 'high-performance'
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      container.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x040812);
+      scene.fog = new THREE.FogExp2(0x040812, 0.00125);
+
+      const camera = new THREE.PerspectiveCamera(isMobile ? 54 : 45, window.innerWidth / window.innerHeight, 0.5, 1600);
+      camera.position.set(0, 128, isMobile ? 375 : 305);
+
+      const controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.maxPolarAngle = Math.PI * 0.485;
+      controls.minDistance = 16;
+      controls.maxDistance = 620;
+      controls.target.set(0, 19, 0);
+
+      // =========================================================================
+      // 2. PROCEDURAL CANVAS TEXTURES (ZERO EXTERNAL ASSETS)
+      // =========================================================================
+      function createSolarCellTexture() {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#0b1938';
+        ctx.fillRect(0, 0, 128, 128);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(2, 2, 124, 124);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = 1;
+        for (let i = 16; i < 128; i += 16) {
+          ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 128); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(128, i); ctx.stroke();
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      function createSpecularGridTexture() {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(0, 0, 128, 128);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(4, 4, 120, 120);
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(6, 6);
+        return tex;
+      }
+
+      const solarTex = createSolarCellTexture();
+      const specularTex = createSpecularGridTexture();
+
+      // =========================================================================
+      // 3. LIGHTING RIG
+      // =========================================================================
+      const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 0.8);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+      sunLight.position.set(110, 220, 130);
+      scene.add(sunLight);
+
+      const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+      rimLight.position.set(-140, 85, -110);
+      scene.add(rimLight);
+
+      // =========================================================================
+      // 4. ARCHITECTURAL & MVP CONSTANTS (1:1 METRIC)
+      // =========================================================================
+      const FLOOR_H = 3.2;         // 3.2m floor-to-floor (12 levels: 0.0m to 35.2m)
+      const BASE_OUTER_R = 49.8;   // Ø 99.6m outer terrace at Y=0.0m (Ø 105m dome base)
+      const RADIAL_STEP = 2.15;    // Constant -2.15m setback per level from Y=0.0m to top
+      const GARDEN_W = 4.0;        // 4.0m wide open-to-sky perimeter green belt on ALL 12 floors
+      const RAMP_W = 8.0;          // 8.0m continuous step-free spiral promenade
+      const POND_R = 14.0;         // Ø 28m central carp pond
+      const DOME_R = 52.5;         // Ø 105m transparent ETFE dome base
+      const DOME_H = 48.5;         // +48.5m dome crown height
+
+      const PODS = [
+        {
+          id: 'rock',
+          labelTitle: 'Rock · Micropiles',
+          x: -174,
+          ledColor: new THREE.Color(0xf97316),
+          biome: 'rock'
+        },
+        {
+          id: 'sand',
+          labelTitle: 'Sand · Floating Mat',
+          x: -58,
+          ledColor: new THREE.Color(0xfacc15),
+          biome: 'sand'
+        },
+        {
+          id: 'lake',
+          labelTitle: 'Lake · Lacustrine Piles',
+          x: 58,
+          ledColor: new THREE.Color(0x10b981),
+          biome: 'lake'
+        },
+        {
+          id: 'sea',
+          labelTitle: 'Sea · Submerged Caissons',
+          x: 174,
+          ledColor: new THREE.Color(0x06b6d4),
+          biome: 'sea'
+        }
+      ];
+
+      // =========================================================================
+      // 5. CONTINUOUS 4-BIOME TERRAIN & TANGENT PLAZA BRIDGES
+      // =========================================================================
+      const terrainGroup = new THREE.Group();
+      scene.add(terrainGroup);
+
+      const groundGeo = new THREE.PlaneGeometry(560, 240, 140, 50);
+      groundGeo.rotateX(-Math.PI / 2);
+      const posAttr = groundGeo.attributes.position;
+      const colArray = new Float32Array(posAttr.count * 3);
+
+      const cRock = new THREE.Color(0x334155);
+      const cSand = new THREE.Color(0xb45309);
+      const cLake = new THREE.Color(0x0f766e);
+      const cSea  = new THREE.Color(0x0c4a6e);
+
+      for (let i = 0; i < posAttr.count; i++) {
+        const vx = posAttr.getX(i);
+        const vz = posAttr.getZ(i);
+
+        let minPodDist = 999;
+        for (let p = 0; p < PODS.length; p++) {
+          const d = Math.hypot(vx - PODS[p].x, vz);
+          if (d < minPodDist) minPodDist = d;
+        }
+        const padMask = THREE.MathUtils.smoothstep(minPodDist, 52, 72);
+
+        let y = -0.35;
+        const c = new THREE.Color();
+
+        if (vx < -116) {
+          const crag = (Math.sin(vx * 0.08) * Math.cos(vz * 0.08) + Math.sin(vx * 0.18 + vz * 0.14) * 0.5) * 10.5;
+          y = Math.max(-1.2, crag) * padMask - 0.35;
+          c.copy(cRock);
+        } else if (vx < 0) {
+          const t = (vx + 116) / 116;
+          const dunes = (Math.sin(vx * 0.06 + vz * 0.04) * 3.6 + Math.cos(vz * 0.09) * 1.4) * padMask;
+          y = dunes - 0.35;
+          c.copy(cRock).lerp(cSand, THREE.MathUtils.smoothstep(t, 0.0, 0.25));
+        } else if (vx < 116) {
+          const t = vx / 116;
+          y = -2.8 * padMask - 0.35;
+          c.copy(cSand).lerp(cLake, THREE.MathUtils.smoothstep(t, 0.0, 0.2));
+        } else {
+          const t = (vx - 116) / 164;
+          y = (-3.4 - t * 8.5) * padMask - 0.4;
+          c.copy(cLake).lerp(cSea, THREE.MathUtils.smoothstep(t, 0.0, 0.2));
+        }
+
+        posAttr.setY(i, y);
+        colArray[i * 3] = c.r;
+        colArray[i * 3 + 1] = c.g;
+        colArray[i * 3 + 2] = c.b;
+      }
+      groundGeo.setAttribute('color', new THREE.BufferAttribute(colArray, 3));
+      groundGeo.computeVertexNormals();
+
+      const terrainMesh = new THREE.Mesh(
+        groundGeo,
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.08 })
+      );
+      terrainGroup.add(terrainMesh);
+
+      // Freshwater Lake & Marine Ocean Surface
+      const waterGeo = new THREE.PlaneGeometry(285, 238, 40, 20);
+      waterGeo.rotateX(-Math.PI / 2);
+      const waterMat = new THREE.MeshStandardMaterial({
+        color: 0x0284c7,
+        emissive: 0x0369a1,
+        emissiveIntensity: 0.24,
+        roughness: 0.14,
+        metalness: 0.78,
+        transparent: true,
+        opacity: 0.82
+      });
+      const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.position.set(140, -0.45, 0);
+      terrainGroup.add(waterMesh);
+
+      // Subterranean Inter-Pod Utility & Fiber Conduit
+      const conduitMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.65,
+        roughness: 0.25,
+        metalness: 0.8
+      });
+      const mainPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 355, 12), conduitMat);
+      mainPipe.rotation.z = Math.PI / 2;
+      mainPipe.position.set(0, -3.2, 0);
+      terrainGroup.add(mainPipe);
+
+      // =========================================================================
+      // 6. SHARED MATERIALS & INSTANCED COLLECTIONS
+      // =========================================================================
+      const mirrorMat = new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        map: specularTex,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.14,
+        roughness: 0.12,
+        metalness: 0.9
+      });
+
+      const domeMat = new THREE.MeshPhysicalMaterial({
+        color: 0xbae6fd,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.07,
+        transparent: true,
+        opacity: 0.18,
+        roughness: 0.08,
+        metalness: 0.05,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+
+      const pvCellMat = new THREE.MeshStandardMaterial({
+        color: 0x1e3a8a,
+        map: solarTex,
+        emissive: 0x1d4ed8,
+        emissiveIntensity: 0.35,
+        roughness: 0.2,
+        metalness: 0.85,
+        side: THREE.DoubleSide
+      });
+
+      const opticalRayMat = new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        transparent: true,
+        opacity: 0.2,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+
+      const polyColors = [
+        new THREE.Color(0xf43f5e),
+        new THREE.Color(0xf59e0b),
+        new THREE.Color(0x10b981),
+        new THREE.Color(0x06b6d4),
+        new THREE.Color(0x8b5cf6),
+        new THREE.Color(0xec4899),
+        new THREE.Color(0xeab308)
+      ];
+
+      const slabList = [];
+      const gardenList = [];
+      const corridor2mList = [];
+      const treeList = [];
+      const colList = [];
+      const ledRingList = [];
+      const wallList = [];
+
+      const pvSunflowers = [];
+      const icaoBeacons = [];
+      const mastSprays = [];
+      const koiFish = [];
+      const opticalRaysGroup = new THREE.Group();
+      scene.add(opticalRaysGroup);
+
+      // =========================================================================
+      // 7. CONSTRUCT ALL 4 BIOME PODS (12 LEVELS EACH + MOBILE PV SUNFLOWER)
+      // =========================================================================
+      PODS.forEach((pod, pIdx) => {
+        const podGroup = new THREE.Group();
+        podGroup.position.set(pod.x, 0, 0);
+        scene.add(podGroup);
+
+        // --- A. Biome-Specific Foundation ---
+        const foundMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7, metalness: 0.45 });
+        if (pod.biome === 'rock') {
+          for (let i = 0; i < 18; i++) {
+            const a = (i / 18) * Math.PI * 2;
+            const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.55, 10, 8), foundMat);
+            pile.position.set(Math.cos(a) * 45, -5.0, Math.sin(a) * 45);
+            podGroup.add(pile);
+          }
+        } else if (pod.biome === 'sand') {
+          const matSlab = new THREE.Mesh(new THREE.CylinderGeometry(50.5, 51.5, 2.4, 36), foundMat);
+          matSlab.position.y = -1.2;
+          podGroup.add(matSlab);
+        } else if (pod.biome === 'lake') {
+          for (let i = 0; i < 22; i++) {
+            const a = (i / 22) * Math.PI * 2;
+            const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 12, 8), foundMat);
+            pile.position.set(Math.cos(a) * 46.5, -6.0, Math.sin(a) * 46.5);
+            podGroup.add(pile);
+          }
+        } else if (pod.biome === 'sea') {
+          for (let i = 0; i < 24; i++) {
+            const a = (i / 24) * Math.PI * 2;
+            const caisson = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 16, 10), foundMat);
+            caisson.position.set(Math.cos(a) * 47.5, -8.0, Math.sin(a) * 47.5);
+            podGroup.add(caisson);
+          }
+          const ballastRing = new THREE.Mesh(
+            new THREE.CylinderGeometry(20, 20, 3.4, 24),
+            new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x06b6d4, emissiveIntensity: 0.3, metalness: 0.75, roughness: 0.25 })
+          );
+          ballastRing.position.y = -2.2;
+          podGroup.add(ballastRing);
+        }
+
+        // --- B. Central Ø 28m Carp Pond & Prismatic Hydraulic Misting Mast ---
+        const pondMesh = new THREE.Mesh(
+          new THREE.CircleGeometry(POND_R, 36),
+          new THREE.MeshStandardMaterial({
+            color: 0x0ea5e9,
+            emissive: 0x0284c7,
+            emissiveIntensity: 0.32,
+            roughness: 0.08,
+            metalness: 0.85
+          })
+        );
+        pondMesh.rotation.x = -Math.PI / 2;
+        pondMesh.position.y = 0.16;
+        podGroup.add(pondMesh);
+
+        const pondRim = new THREE.Mesh(new THREE.TorusGeometry(POND_R, 0.45, 8, 36), mirrorMat);
+        pondRim.rotation.x = Math.PI / 2;
+        pondRim.position.y = 0.35;
+        podGroup.add(pondRim);
+
+        const mastMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 2.2, DOME_H, 8, 12), mirrorMat);
+        mastMesh.position.y = DOME_H / 2;
+        podGroup.add(mastMesh);
+
+        const sprayRing = new THREE.Mesh(
+          new THREE.TorusGeometry(3.5, 0.18, 8, 24),
+          new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.65 })
+        );
+        sprayRing.rotation.x = Math.PI / 2;
+        sprayRing.position.y = DOME_H - 1.8;
+        podGroup.add(sprayRing);
+        mastSprays.push(sprayRing);
+
+        // Swimming Koi Carp
+        for (let k = 0; k < 6; k++) {
+          const koi = new THREE.Mesh(
+            new THREE.ConeGeometry(0.26, 1.0, 6),
+            new THREE.MeshStandardMaterial({ color: k % 2 === 0 ? 0xf97316 : 0xfef08a, emissive: 0xea580c, emissiveIntensity: 0.35 })
+          );
+          koi.rotation.z = Math.PI / 2;
+          const r = 4.5 + (k % 3) * 2.8;
+          const a = (k / 6) * Math.PI * 2;
+          koi.position.set(Math.cos(a) * r, 0.26, Math.sin(a) * r);
+          podGroup.add(koi);
+          koiFish.push({ mesh: koi, r, angle: a, speed: 0.35 + (k % 3) * 0.12 });
+        }
+
+        // --- C. 12 STEPPED FRUSTUM-CONE LEVELS (Y=0.0m TO Y=35.2m) ---
+        // Levels 0, 1, 2 = Parking Decks with 4.0m open-to-sky perimeter green belts
+        // Levels 3..11 = 9 Residential Rings with 2.0m radial landscaped corridors & modular walls
+        for (let f = 0; f < 12; f++) {
+          const y = f * FLOOR_H;
+          const outerR = BASE_OUTER_R - f * RADIAL_STEP;
+          const gardenInnerR = outerR - GARDEN_W;
+          const facadeR = gardenInnerR - 2.6; // Leaves 4.0m garden + 2.6m outer walkway
+          const isParking = f < 3;
+
+          slabList.push({ x: pod.x, y: y + 0.18, z: 0, outerR });
+          gardenList.push({ x: pod.x, y: y + 0.42, z: 0, outerR: outerR - 0.12 });
+          ledRingList.push({ x: pod.x, y: y + 0.35, z: 0, radius: outerR, podIdx: pIdx });
+
+          // Trees planted on EVERY floor (including all 3 parking decks!)
+          const treeCount = Math.max(10, Math.round((outerR * 2 * Math.PI) / 14.5));
+          const treeR = outerR - GARDEN_W * 0.5;
+          for (let t = 0; t < treeCount; t++) {
+            const ang = (t / treeCount) * Math.PI * 2 + f * 0.25;
+            treeList.push({
+              x: pod.x + Math.cos(ang) * treeR,
+              y: y + 0.55,
+              z: Math.sin(ang) * treeR,
+              scale: isParking ? 0.94 : 0.85
+            });
+          }
+
+          if (isParking) {
+            // Direct Road Access Ramps on Levels 0, 1, 2
+            const dirZ = f % 2 === 0 ? 1 : -1;
+            const rampLen = 12 + f * 5.2;
+            const roadRamp = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.35, rampLen), mirrorMat);
+            roadRamp.position.set(0, y * 0.5 + 0.15, dirZ * (outerR + rampLen * 0.42));
+            roadRamp.rotation.x = dirZ * Math.atan2(y + 0.2, rampLen);
+            podGroup.add(roadRamp);
+
+            // Mirror-Film Structural Columns
+            for (let c = 0; c < 18; c++) {
+              const ang = (c / 18) * Math.PI * 2;
+              colList.push({
+                x: pod.x + Math.cos(ang) * (facadeR - 1.2),
+                y: y + FLOOR_H * 0.5,
+                z: Math.sin(ang) * (facadeR - 1.2)
+              });
+            }
+          } else {
+            // Residential Rings (Levels 3–11) with 2.0m Radial Landscaped Corridors
+            const unitCount = Math.max(14, Math.round((facadeR * 2 * Math.PI) / 10.5));
+            const unitArc = (Math.PI * 2) / unitCount;
+            const corridorArc = 2.0 / facadeR; // Exact 2.0m width
+
+            for (let u = 0; u < unitCount; u++) {
+              const unitStartAng = u * unitArc + f * 0.14;
+              const corridorCenterAng = unitStartAng + unitArc - corridorArc * 0.5;
+
+              // 2.0m radial landscaped aisle connecting inner 8m spiral ramp to outer 4m garden
+              const innerRampEdgeR = POND_R + RAMP_W;
+              const radialMidR = (facadeR + innerRampEdgeR) * 0.5;
+              const radialLen = Math.max(3.5, facadeR - innerRampEdgeR);
+
+              corridor2mList.push({
+                x: pod.x + Math.cos(corridorCenterAng) * radialMidR,
+                y: y + 0.44,
+                z: Math.sin(corridorCenterAng) * radialMidR,
+                angle: corridorCenterAng,
+                length: radialLen
+              });
+
+              // Modular Sliding Partitions (1.5m step)
+              const panelsPerUnit = 4;
+              const usableArc = unitArc - corridorArc;
+              for (let p = 0; p < panelsPerUnit; p++) {
+                const ang = unitStartAng + ((p + 0.5) / panelsPerUnit) * usableArc;
+                wallList.push({
+                  cx: pod.x,
+                  cz: 0,
+                  radius: facadeR,
+                  baseAngle: ang,
+                  y: y + FLOOR_H * 0.48,
+                  colorIndex: (u * 2 + p + f + pIdx) % polyColors.length,
+                  slideDir: p % 2 === 0 ? 1 : -1
+                });
+              }
+            }
+          }
+        }
+
+        // --- D. TRANSPARENT ETFE DOME + TITANIUM-ALUMINUM RIBS + ICAO BEACON ---
+        const domeGeo = new THREE.SphereGeometry(DOME_R, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.5);
+        domeGeo.scale(1, DOME_H / DOME_R, 1);
+        podGroup.add(new THREE.Mesh(domeGeo, domeMat));
+
+        const ribMat = new THREE.MeshBasicMaterial({ color: pod.ledColor });
+        for (let r = 0; r < 16; r++) {
+          const ang = (r / 16) * Math.PI * 2;
+          const pts = [];
+          for (let s = 0; s <= 12; s++) {
+            const phi = (s / 12) * (Math.PI * 0.5);
+            const rr = Math.cos(phi) * (DOME_R + 0.15);
+            const yy = Math.sin(phi) * (DOME_H + 0.15);
+            pts.push(new THREE.Vector3(Math.cos(ang) * rr, yy, Math.sin(ang) * rr));
+          }
+          const ribMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, 0.16, 5, false), ribMat);
+          podGroup.add(ribMesh);
+        }
+
+        // ICAO Annex 14 Red Aviation Obstruction Beacon at Crown (+48.5m)
+        const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff1e42 });
+        const beaconSphere = new THREE.Mesh(new THREE.SphereGeometry(0.65, 12, 12), beaconMat);
+        beaconSphere.position.set(0, DOME_H + 0.6, 0);
+        podGroup.add(beaconSphere);
+        icaoBeacons.push(beaconSphere);
+
+        // --- E. MOBILE PV SUNFLOWER (ARTICULATED SOLAR TRACKING SAIL ON RAILS) ---
+        const pvSailGroup = new THREE.Group();
+        const sailRows = 3;
+        const sailCols = 7;
+        const panelGeo = new THREE.BoxGeometry(3.3, 0.18, 2.1);
+        const railMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+        for (let sr = 0; sr < sailRows; sr++) {
+          for (let sc = 0; sc < sailCols; sc++) {
+            const pMesh = new THREE.Mesh(panelGeo, pvCellMat);
+            const localPhi = 0.44 + sr * 0.13;
+            const localTheta = (sc - (sailCols - 1) * 0.5) * 0.14;
+
+            const rr = Math.cos(localPhi) * (DOME_R + 0.72);
+            const yy = Math.sin(localPhi) * (DOME_H + 0.72);
+            pMesh.position.set(Math.cos(localTheta) * rr, yy, Math.sin(localTheta) * rr);
+            pMesh.lookAt(0, 0, 0);
+            pMesh.rotateX(Math.PI / 2);
+
+            const railBar = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.24, 0.14), railMat);
+            pMesh.add(railBar);
+            pvSailGroup.add(pMesh);
+          }
+        }
+        podGroup.add(pvSailGroup);
+        pvSunflowers.push(pvSailGroup);
+
+        // --- F. AI OPTICAL DAYLIGHT BOUNCE BEAMS ---
+        for (let b = 0; b < 6; b++) {
+          const ang = (b / 6) * Math.PI * 2 + 0.35;
+          const pTop = new THREE.Vector3(pod.x + Math.cos(ang) * 26, DOME_H * 0.85, Math.sin(ang) * 26);
+          const pMast = new THREE.Vector3(pod.x + Math.cos(ang) * 1.8, 18 + (b % 3) * 5, Math.sin(ang) * 1.8);
+          const pGarden = new THREE.Vector3(pod.x + Math.cos(ang) * (BASE_OUTER_R - 2.0), 1.6, Math.sin(ang) * (BASE_OUTER_R - 2.0));
+          const rayCurve = new THREE.CatmullRomCurve3([pTop, pMast, pGarden]);
+          opticalRaysGroup.add(new THREE.Mesh(new THREE.TubeGeometry(rayCurve, 16, 0.26, 5, false), opticalRayMat));
+        }
+      });
+
+      // =========================================================================
+      // 8. TANGENT PLAZA BRIDGES BETWEEN PODS
+      // =========================================================================
+      [-116, 0, 116].forEach((bx, idx) => {
+        const archMat = new THREE.MeshBasicMaterial({ color: PODS[idx].ledColor });
+        for (let side = -1; side <= 1; side += 2) {
+          const arch = new THREE.Mesh(new THREE.TorusGeometry(9.6, 0.26, 6, 20, Math.PI), archMat);
+          arch.position.set(bx, 0.5, side * 13.5);
+          scene.add(arch);
+        }
+        const plaza = new THREE.Mesh(new THREE.BoxGeometry(16, 0.4, 27), mirrorMat);
+        plaza.position.set(bx, 0.2, 0);
+        scene.add(plaza);
+      });
+
+      // =========================================================================
+      // 9. INSTANCED MESHES FOR SMOOTH 60FPS PERFORMANCE
+      // =========================================================================
+      const dummy = new THREE.Object3D();
+
+      // Floor Slabs
+      const instSlabs = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 0.36, 40), mirrorMat, slabList.length);
+      slabList.forEach((st, i) => {
+        dummy.position.set(st.x, st.y, st.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(st.outerR, 1, st.outerR);
+        dummy.updateMatrix();
+        instSlabs.setMatrixAt(i, dummy.matrix);
+      });
+      scene.add(instSlabs);
+
+      // 4.0m Perimeter Green Belts
+      const ringShape = new THREE.Shape();
+      ringShape.absarc(0, 0, 1.0, 0, Math.PI * 2, false);
+      const holePath = new THREE.Path();
+      holePath.absarc(0, 0, 0.90, 0, Math.PI * 2, true);
+      ringShape.holes.push(holePath);
+      const gardenGeo = new THREE.ExtrudeGeometry(ringShape, { depth: 0.48, bevelEnabled: false, curveSegments: 36 });
+      gardenGeo.rotateX(Math.PI / 2);
+
+      const instGardens = new THREE.InstancedMesh(
+        gardenGeo,
+        new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85, metalness: 0.05 }),
+        gardenList.length
+      );
+      gardenList.forEach((gt, i) => {
+        dummy.position.set(gt.x, gt.y + 0.35, gt.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(gt.outerR, 1, gt.outerR);
+        dummy.updateMatrix();
+        instGardens.setMatrixAt(i, dummy.matrix);
+      });
+      scene.add(instGardens);
+
+      // 2.0m Radial Landscaped Corridors
+      const instCorridors = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(1.0, 0.24, 2.0),
+        new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x059669, emissiveIntensity: 0.25, roughness: 0.65 }),
+        corridor2mList.length
+      );
+      corridor2mList.forEach((ct, i) => {
+        dummy.position.set(ct.x, ct.y, ct.z);
+        dummy.rotation.set(0, -ct.angle, 0);
+        dummy.scale.set(ct.length, 1, 1);
+        dummy.updateMatrix();
+        instCorridors.setMatrixAt(i, dummy.matrix);
+      });
+      scene.add(instCorridors);
+
+      // Perimeter Trees on All 12 Levels
+      const trunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 1.9, 6);
+      trunkGeo.translate(0, 0.95, 0);
+      const crownGeo = new THREE.DodecahedronGeometry(1.45, 1);
+      crownGeo.translate(0, 2.55, 0);
+
+      const instTrunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 }), treeList.length);
+      const instCrowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.75 }), treeList.length);
+      treeList.forEach((tt, i) => {
+        dummy.position.set(tt.x, tt.y, tt.z);
+        dummy.rotation.set(0, i * 0.7, 0);
+        dummy.scale.setScalar(tt.scale);
+        dummy.updateMatrix();
+        instTrunks.setMatrixAt(i, dummy.matrix);
+        instCrowns.setMatrixAt(i, dummy.matrix);
+      });
+      scene.add(instTrunks);
+      scene.add(instCrowns);
+
+      // Mirror Columns in Parking Decks
+      const instCols = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.45, 0.45, FLOOR_H, 8), mirrorMat, colList.length);
+      colList.forEach((ct, i) => {
+        dummy.position.set(ct.x, ct.y, ct.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        instCols.setMatrixAt(i, dummy.matrix);
+      });
+      scene.add(instCols);
+
+      // Grazing LED Edge Rings
+      const ledRingGeo = new THREE.TorusGeometry(1, 0.012, 6, 40);
+      ledRingGeo.rotateX(Math.PI / 2);
+      const instLedRings = new THREE.InstancedMesh(ledRingGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), ledRingList.length);
+      ledRingList.forEach((lt, i) => {
+        dummy.position.set(lt.x, lt.y, lt.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(lt.radius, 1, lt.radius);
+        dummy.updateMatrix();
+        instLedRings.setMatrixAt(i, dummy.matrix);
+        instLedRings.setColorAt(i, PODS[lt.podIdx].ledColor);
+      });
+      instLedRings.instanceColor.needsUpdate = true;
+      scene.add(instLedRings);
+
+      // Polychromatic Sliding Modular Partitions (1.5m Step)
+      const instWalls = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(1.42, 2.5, 0.22),
+        new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.25 }),
+        wallList.length
+      );
+      wallList.forEach((wt, i) => {
+        instWalls.setColorAt(i, polyColors[wt.colorIndex]);
+      });
+      instWalls.instanceColor.needsUpdate = true;
+      scene.add(instWalls);
+
+      function updateModularWalls(ratio) {
+        const slideAngle = ratio * 0.032;
+        wallList.forEach((wt, i) => {
+          const ang = wt.baseAngle + wt.slideDir * slideAngle;
+          dummy.position.set(wt.cx + Math.cos(ang) * wt.radius, wt.y, wt.cz + Math.sin(ang) * wt.radius);
+          dummy.rotation.set(0, -ang + Math.PI / 2, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          instWalls.setMatrixAt(i, dummy.matrix);
+        });
+        instWalls.instanceMatrix.needsUpdate = true;
+      }
+      updateModularWalls(0.5);
+
+      // =========================================================================
+      // 10. SMART NON-OVERLAPPING FLOATING LABELS
+      // =========================================================================
+      const labelsLayer = document.getElementById('labels-layer');
+      const labelData = [
+        { pos: new THREE.Vector3(-174, 52, 0), title: '1. Rock · Micropiles', badge: 'border-orange-400/50 text-orange-300' },
+        { pos: new THREE.Vector3(-58, 52, 0), title: '2. Sand · Floating Mat', badge: 'border-amber-400/50 text-amber-300' },
+        { pos: new THREE.Vector3(58, 52, 0), title: '3. Lake · Lacustrine Piles', badge: 'border-emerald-400/50 text-emerald-300' },
+        { pos: new THREE.Vector3(174, 52, 0), title: '4. Sea · Submerged Caissons', badge: 'border-cyan-400/50 text-cyan-300' }
+      ];
+
+      const labelEls = labelData.map((d) => {
+        const el = document.createElement('div');
+        el.className = `pod-label glass-panel rounded-full px-3 py-1 text-[10px] sm:text-xs font-semibold shadow-lg border ${d.badge}`;
+        el.textContent = d.title;
+        labelsLayer.appendChild(el);
+        return { el, pos: d.pos };
+      });
+
+      let showLabels = true;
+      const projVec = new THREE.Vector3();
+
+      function updateSmartLabels() {
+        if (!showLabels) {
+          labelEls.forEach((l) => (l.el.style.opacity = '0'));
+          return;
+        }
+        const placed = [];
+        labelEls.forEach((item) => {
+          projVec.copy(item.pos).project(camera);
+          const dist = camera.position.distanceTo(item.pos);
+          if (projVec.z > 1 || dist > 540) {
+            item.el.style.opacity = '0';
+            return;
+          }
+          const sx = (projVec.x * 0.5 + 0.5) * window.innerWidth;
+          const sy = (-(projVec.y * 0.5) + 0.5) * window.innerHeight;
+
+          const collides = placed.some((p) => Math.abs(p.x - sx) < 110 && Math.abs(p.y - sy) < 30);
+          if (collides) {
+            item.el.style.opacity = '0';
+          } else {
+            placed.push({ x: sx, y: sy });
+            item.el.style.left = `${sx}px`;
+            item.el.style.top = `${sy}px`;
+            item.el.style.opacity = '1';
+          }
+        });
+      }
+
+      // =========================================================================
+      // 11. CAMERA PRESETS & FIRST-PERSON WALK MODE
+      // =========================================================================
+      let camGoalPos = null;
+      let camGoalTarget = null;
+      let walkMode = false;
+      let activePodX = -174;
+      let walkFloor = 1; // Level 1 parking garden terrace at +3.2m
+      let walkAngle = 0.4;
+
+      function focusBiome(key) {
+        walkMode = false;
+        document.getElementById('walk-hud').classList.add('hidden');
+        controls.enabled = true;
+
+        document.querySelectorAll('.biome-btn').forEach((btn) => {
+          const active = btn.dataset.biome === key;
+          btn.classList.remove('bg-sky-500', 'text-slate-950', 'font-semibold');
+          btn.classList.add('text-slate-200', 'font-medium');
+          if (active) {
+            btn.classList.remove('text-slate-200', 'font-medium');
+            btn.classList.add('bg-sky-500', 'text-slate-950', 'font-semibold');
+          }
+        });
+
+        if (key === 'all') {
+          camGoalTarget = new THREE.Vector3(0, 19, 0);
+          camGoalPos = new THREE.Vector3(0, 128, isMobile ? 375 : 305);
+        } else {
+          const pod = PODS.find((p) => p.id === key);
+          if (pod) {
+            activePodX = pod.x;
+            camGoalTarget = new THREE.Vector3(pod.x, 19, 0);
+            camGoalPos = new THREE.Vector3(pod.x + 28, 62, isMobile ? 115 : 96);
+          }
+        }
+      }
+
+      document.querySelectorAll('.biome-btn').forEach((btn) => {
+        btn.addEventListener('click', () => focusBiome(btn.dataset.biome));
+      });
+
+      function updateWalkCamera() {
+        const y = walkFloor * FLOOR_H + 1.75;
+        const outerR = BASE_OUTER_R - walkFloor * RADIAL_STEP;
+        const r = outerR - GARDEN_W - 1.3;
+        const cx = activePodX + Math.cos(walkAngle) * r;
+        const cz = Math.sin(walkAngle) * r;
+        const lookAng = walkAngle + 0.28;
+        const lx = activePodX + Math.cos(lookAng) * (r - 1.4);
+        const lz = Math.sin(lookAng) * (r - 1.4);
+
+        const desc = walkFloor < 3
+          ? `Parking 4m Garden (+${(walkFloor * 3.2).toFixed(1)}m)`
+          : `Residential + 2m Aisles (+${(walkFloor * 3.2).toFixed(1)}m)`;
+        document.getElementById('walk-level-tag').textContent = `Level ${walkFloor} · ${desc}`;
+
+        camera.position.set(cx, y, cz);
+        controls.target.set(lx, y + 0.55, lz);
+        camera.lookAt(controls.target);
+      }
+
+      document.getElementById('btn-walk-top').addEventListener('click', () => {
+        walkMode = !walkMode;
+        camGoalPos = null;
+        if (walkMode) {
+          walkFloor = 1; // Starts on Level 1 parking garden terrace at +3.2m
+          document.getElementById('walk-hud').classList.remove('hidden');
+          updateWalkCamera();
+        } else {
+          document.getElementById('walk-hud').classList.add('hidden');
+          focusBiome('all');
+        }
+      });
+
+      document.getElementById('walk-up').addEventListener('click', () => {
+        walkFloor = Math.min(11, walkFloor + 1);
+        updateWalkCamera();
+      });
+      document.getElementById('walk-down').addEventListener('click', () => {
+        walkFloor = Math.max(0, walkFloor - 1);
+        updateWalkCamera();
+      });
+      document.getElementById('walk-exit').addEventListener('click', () => {
+        walkMode = false;
+        document.getElementById('walk-hud').classList.add('hidden');
+        focusBiome('all');
+      });
+
+      // =========================================================================
+      // 12. MODALS, SOLAR TRACKER & INTERACTIVE CONTROLS
+      // =========================================================================
+      const metricsModal = document.getElementById('metrics-modal');
+      const controlsDrawer = document.getElementById('controls-drawer');
+
+      document.getElementById('btn-metrics').addEventListener('click', () => {
+        controlsDrawer.classList.add('hidden');
+        metricsModal.classList.toggle('hidden');
+      });
+      document.getElementById('btn-close-metrics').addEventListener('click', () => metricsModal.classList.add('hidden'));
+
+      document.getElementById('btn-controls').addEventListener('click', () => {
+        metricsModal.classList.add('hidden');
+        controlsDrawer.classList.toggle('hidden');
+      });
+      document.getElementById('btn-close-controls').addEventListener('click', () => controlsDrawer.classList.add('hidden'));
+
+      // Mobile PV Sunflower Solar Time Slider & Auto AI Tracking
+      let solarHour = 13.0;
+      let autoSunTrack = true;
+      const sliderSolar = document.getElementById('slider-solar');
+      const solarTimeVal = document.getElementById('solar-time-val');
+      const toggleAutoSun = document.getElementById('toggle-auto-sun');
+
+      function applySolarTime(hour) {
+        const norm = (hour - 6) / 12; // 0 (06:00) -> 1 (18:00)
+        const azimuth = (norm - 0.5) * Math.PI * 1.15;
+        const hrs = Math.floor(hour);
+        const mins = Math.round((hour % 1) * 60);
+        solarTimeVal.textContent = `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}${autoSunTrack ? ' (AI Track)' : ''}`;
+
+        pvSunflowers.forEach((sail) => {
+          sail.rotation.y = azimuth;
+        });
+        sunLight.position.set(Math.sin(azimuth) * 185, 145 + Math.cos(azimuth) * 90, 130);
+      }
+      applySolarTime(solarHour);
+
+      sliderSolar.addEventListener('input', (e) => {
+        autoSunTrack = false;
+        toggleAutoSun.checked = false;
+        solarHour = parseFloat(e.target.value);
+        applySolarTime(solarHour);
+      });
+
+      toggleAutoSun.addEventListener('change', (e) => {
+        autoSunTrack = e.target.checked;
+        applySolarTime(solarHour);
+      });
+
+      document.getElementById('toggle-pv').addEventListener('change', (e) => {
+        pvSunflowers.forEach((sail) => (sail.visible = e.target.checked));
+      });
+
+      // Lighting Modes
+      document.querySelectorAll('.light-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.light-btn').forEach((b) => {
+            b.classList.remove('bg-indigo-600', 'text-white', 'font-semibold');
+            b.classList.add('bg-slate-800/90', 'text-slate-200', 'font-medium');
+          });
+          btn.classList.remove('bg-slate-800/90', 'text-slate-200', 'font-medium');
+          btn.classList.add('bg-indigo-600', 'text-white', 'font-semibold');
+
+          const mode = btn.dataset.light;
+          if (mode === 'daylight') {
+            scene.background.setHex(0x38bdf8);
+            scene.fog.color.setHex(0x7dd3fc);
+            hemiLight.intensity = 1.5;
+            sunLight.intensity = 1.85;
+            sunLight.color.setHex(0xfffbeb);
+            opticalRayMat.opacity = 0.28;
+          } else if (mode === 'overcast') {
+            scene.background.setHex(0x475569);
+            scene.fog.color.setHex(0x475569);
+            hemiLight.intensity = 1.45;
+            sunLight.intensity = 0.78;
+            sunLight.color.setHex(0xe2e8f0);
+            opticalRayMat.opacity = 0.44;
+          } else {
+            scene.background.setHex(0x040812);
+            scene.fog.color.setHex(0x040812);
+            hemiLight.intensity = 0.8;
+            sunLight.intensity = 0.9;
+            sunLight.color.setHex(0x93c5fd);
+            opticalRayMat.opacity = 0.22;
+          }
+        });
+      });
+
+      // Modular Partitions Slider & Animation
+      let animateWalls = false;
+      const sliderWalls = document.getElementById('slider-walls');
+      const wallsVal = document.getElementById('walls-val');
+      const btnAnimateWalls = document.getElementById('btn-animate-walls');
+
+      sliderWalls.addEventListener('input', (e) => {
+        animateWalls = false;
+        btnAnimateWalls.textContent = '▶ Animate Modular Walls';
+        const val = parseInt(e.target.value, 10);
+        wallsVal.textContent = `${val}%`;
+        updateModularWalls(val / 100);
+      });
+
+      btnAnimateWalls.addEventListener('click', () => {
+        animateWalls = !animateWalls;
+        btnAnimateWalls.textContent = animateWalls ? '⏸ Pause Wall Motion' : '▶ Animate Modular Walls';
+      });
+
+      document.getElementById('toggle-labels').addEventListener('change', (e) => {
+        showLabels = e.target.checked;
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // =========================================================================
+      // 13. MAIN 60FPS ANIMATION LOOP
+      // =========================================================================
+      const clock = new THREE.Clock();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = clock.getDelta();
+        const elapsed = clock.getElapsedTime();
+
+        if (autoSunTrack) {
+          solarHour = 6.2 + ((Math.sin(elapsed * 0.14) + 1) * 0.5) * 11.6;
+          sliderSolar.value = solarHour.toFixed(2);
+          applySolarTime(solarHour);
+        }
+
+        if (animateWalls) {
+          const pct = Math.round(((Math.sin(elapsed * 1.4) + 1) * 0.5) * 100);
+          sliderWalls.value = pct;
+          wallsVal.textContent = `${pct}%`;
+          updateModularWalls(pct / 100);
+        }
+
+        if (camGoalPos && camGoalTarget && !walkMode) {
+          camera.position.lerp(camGoalPos, 0.08);
+          controls.target.lerp(camGoalTarget, 0.08);
+          if (camera.position.distanceTo(camGoalPos) < 0.8) {
+            camGoalPos = null;
+            camGoalTarget = null;
+          }
+        }
+
+        if (walkMode) {
+          walkAngle += dt * 0.14;
+          updateWalkCamera();
+        }
+
+        // Synchronized ICAO Annex 14 Crown Aviation Beacons
+        const pulse = Math.sin(elapsed * 4.5) > 0 ? 1.0 : 0.25;
+        icaoBeacons.forEach((b) => b.scale.setScalar(0.85 + pulse * 0.35));
+
+        // Koi Carp & Hydraulic Mist Animation
+        koiFish.forEach((k) => {
+          k.angle += dt * k.speed;
+          k.mesh.position.x = Math.cos(k.angle) * k.r;
+          k.mesh.position.z = Math.sin(k.angle) * k.r;
+          k.mesh.rotation.y = -k.angle;
+        });
+
+        mastSprays.forEach((sp, idx) => {
+          const s = 1 + Math.sin(elapsed * 3.0 + idx) * 0.12;
+          sp.scale.set(s, s, 1);
+        });
+
+        controls.update();
+        updateSmartLabels();
+        renderer.render(scene, camera);
+      }
+
+      animate();
+    };
+  </script>
+</body>
+</html>
+```
